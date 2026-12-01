@@ -1,0 +1,131 @@
+name: Build releases
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    name: Windows x86_64
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          path-type: inherit
+          install: mingw-w64-x86_64-gcc
+      - name: Test and build
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          export CGO_ENABLED=1
+          go test ./...
+          mkdir -p dist/windows
+          go build -trimpath -ldflags '-s -w -H=windowsgui' -o dist/windows/gytdlp.exe .
+      - name: Package
+        shell: pwsh
+        run: |
+          Copy-Item LICENSE, README.md, README_en.md dist/windows/
+          Compress-Archive -Path dist/windows/* -DestinationPath dist/gytdlp-windows-x86_64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x86_64
+          path: dist/gytdlp-windows-x86_64.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  macos:
+    name: macOS Universal (Intel + Apple Silicon)
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      CGO_ENABLED: '1'
+      MACOSX_DEPLOYMENT_TARGET: '13.0'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+      - name: Test
+        run: go test ./...
+      - name: Build universal app
+        env:
+          RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}
+        run: bash release/package-macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-universal
+          path: dist/gytdlp-macos-universal.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    name: Linux x86_64
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+      - name: Install GUI build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc pkg-config libgl1-mesa-dev xorg-dev libxkbcommon-dev xvfb
+      - name: Test and build
+        env:
+          CGO_ENABLED: '1'
+        run: |
+          xvfb-run -a go test ./...
+          mkdir -p dist/linux
+          go build -trimpath -ldflags '-s -w' -o dist/linux/gytdlp .
+          cp LICENSE README.md README_en.md dist/linux/
+          file dist/linux/gytdlp | grep 'x86-64'
+          tar -czf dist/gytdlp-linux-x86_64.tar.gz -C dist/linux .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x86_64
+          path: dist/gytdlp-linux-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, macos, linux]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Verify and publish assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          cd dist
+          test -s gytdlp-windows-x86_64.zip
+          test -s gytdlp-macos-universal.zip
+          test -s gytdlp-linux-x86_64.tar.gz
+          sha256sum gytdlp-*.zip gytdlp-*.tar.gz > SHA256SUMS.txt
+          gh release create "$RELEASE_TAG" --verify-tag --title "gytdlp $RELEASE_TAG" --generate-notes --notes "Windows x86_64, macOS Universal (Intel + Apple Silicon, macOS 13+), Linux x86_64 (Ubuntu 22.04+ compatible). macOS uses ad-hoc signing and is not Apple-notarized. yt-dlp and Bun are downloaded on first use; MP3 conversion requires FFmpeg."
+          gh release upload "$RELEASE_TAG" gytdlp-*.zip gytdlp-*.tar.gz SHA256SUMS.txt

@@ -1,5 +1,15 @@
 # yt-dlp GUI Frontend
 
+## GitHub release builds
+
+[GitHub Actions](https://github.com/hyperlau/gytdlp/actions/workflows/release.yml) builds on main pushes and manual dispatch. A `vX.Y.Z` tag publishes a [GitHub Release](https://github.com/hyperlau/gytdlp/releases) only after all tests and platform builds pass, including SHA256 checksums.
+
+- Windows x86_64: ZIP with the GUI executable.
+- macOS Universal: ZIP with a dual-architecture Intel/Apple Silicon `gytdlp.app`, requiring macOS 13+. Bun is selected for the running architecture.
+- Linux x86_64: tar.gz built on Ubuntu 22.04; a desktop environment and system OpenGL/X11 libraries are required.
+
+The macOS app is ad-hoc signed, without an Apple Developer certificate or notarization, so macOS may require approval in Privacy & Security on first launch. Packages embed translations and icons, exclude local configuration/logs/cookies, and download yt-dlp/Bun on first use. MP3 conversion still requires a separate FFmpeg installation.
+
 ## Spotify tracks and public playlists
 
 Paste `https://open.spotify.com/track/...` or `https://open.spotify.com/playlist/...`, including share parameters or internationalized paths. Mix Spotify and YouTube links on separate lines. Spotify lists expand into songs; the YouTube playlist confirmation applies only to YouTube links.

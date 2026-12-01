@@ -29,6 +29,16 @@
 
 ## 系统要求
 
+### GitHub 发行包与自动构建
+
+[GitHub Actions](https://github.com/hyperlau/gytdlp/actions/workflows/release.yml) 在推送 main 或手动运行时构建并上传三种发行包；推送 `vX.Y.Z` 标签时，全部测试和构建通过后自动发布到 [Releases](https://github.com/hyperlau/gytdlp/releases)，并提供 SHA256 校验文件。
+
+- Windows x86_64：ZIP，包含 GUI exe。
+- macOS Universal：ZIP，包含 Intel x86_64 与 Apple Silicon arm64 双架构 `gytdlp.app`，最低 macOS 13；Bun 按运行架构自动下载。
+- Linux x86_64：tar.gz，基于 Ubuntu 22.04 构建；运行需要桌面环境以及系统 OpenGL/X11 库。
+
+macOS 包使用 ad-hoc 签名，未使用 Apple Developer 证书或 Apple 公证，首次启动可能需要在系统“隐私与安全性”中允许打开。发行包包含语言和图标资源，不打包本地配置、日志或 Cookie；yt-dlp/Bun 首次使用时下载，MP3 转换仍需另行安装 FFmpeg。
+
 ### 基本要求
 1. **操作系统**：Windows 7/10/11、macOS 10.13+、Linux（支持 GUI）
 2. **运行环境**：无需安装 Go，直接使用预编译的可执行文件

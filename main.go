@@ -85,6 +85,10 @@ func initPlatformConfig() {
 		platformConfig.BunFilename = "bun"
 		platformConfig.YtDlpDownloadURL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos"
 		platformConfig.BunDownloadURL = "https://github.com/oven-sh/bun/releases/latest/download/bun-darwin-x64.zip"
+		// 通用 macOS 程序按实际运行架构下载 Bun，Apple Silicon 不依赖 Rosetta。
+		if runtime.GOARCH == "arm64" {
+			platformConfig.BunDownloadURL = "https://github.com/oven-sh/bun/releases/latest/download/bun-darwin-aarch64.zip"
+		}
 		platformConfig.FileManagerCmd = "open"
 		platformConfig.FileManagerArgs = []string{}
 		// macOS: 工具下载到 ~/Library/Application Support/gytdlp/
