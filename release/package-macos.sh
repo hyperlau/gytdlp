@@ -20,7 +20,7 @@ for arch in amd64 arm64; do
     go build -trimpath -ldflags '-s -w' -o "dist/gytdlp-$arch" .
 done
 lipo -create dist/gytdlp-amd64 dist/gytdlp-arm64 -output "$app/Contents/MacOS/gytdlp"
-lipo -verify_arch x86_64 arm64 "$app/Contents/MacOS/gytdlp"
+lipo "$app/Contents/MacOS/gytdlp" -verify_arch x86_64 arm64
 chmod +x "$app/Contents/MacOS/gytdlp"
 
 for size in 16 32 128 256 512; do
