@@ -1,0 +1,25 @@
+# 构建产物和自动下载的外部工具
+*.exe
+*.exe~
+*.test
+/bun-node/
+/dist/
+/build/
+
+# 本地配置、下载日志和认证信息
+/gytdlp-config.json
+*.log
+/log.txt
+/.env
+/.env.*
+!/.env.example
+*cookies*.txt
+*.pem
+*.key
+
+# 编辑器和临时文件
+/.idea/
+/.vscode/
+*.tmp
+*.bak
+*~
