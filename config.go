@@ -16,6 +16,7 @@ type Config struct {
 	CookieFilePath string `json:"cookie_file_path"` // Cookie文件路径
 	Language       string `json:"language"`         // 界面语言
 	DebugConsole   bool   `json:"debug_console"`    // 控制台调试日志，默认关闭
+	ThemeMode      string `json:"theme_mode"`       // system 跟随系统，light 明亮，dark 黑暗
 }
 
 // DefaultConfig 返回默认配置
@@ -26,6 +27,7 @@ func DefaultConfig() Config {
 		CookieOption:   "自动从浏览器导入",
 		CookieFilePath: "",
 		Language:       "", // 将在初始化时根据系统语言设置
+		ThemeMode:      "system",
 	}
 }
 

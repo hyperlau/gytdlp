@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -105,20 +107,51 @@ func chooseYouTubeMatch(song spotifyTrack, candidates []youtubeCandidate) (strin
 }
 
 // 搜索只获取候选元数据；选定后由原下载队列执行真正的下载。
-func searchSpotifyTrack(path string, options []string, song spotifyTrack) (string, string, error) {
+func searchSpotifyTrack(path string, options []string, song spotifyTrack, logFunc func(string)) (string, string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	args := append([]string(nil), options...)
-	args = append(args, "--ignore-config", "--flat-playlist", "--skip-download", "--dump-single-json", "--no-warnings", "--yes-playlist", "--", "ytsearch5:"+song.Artist+" "+song.Name+" official audio")
+	// 搜索结果的 stdout 保留为 JSON；stderr 的诊断、警告和错误实时写入下载日志。
+	args = append(args, "--ignore-config", "--flat-playlist", "--skip-download", "--dump-single-json", "--quiet", "--verbose", "--no-colors", "--encoding", "utf-8", "--yes-playlist", "--", "ytsearch5:"+song.Artist+" "+song.Name+" official audio")
 	cmd := exec.CommandContext(ctx, path, args...)
 	hideCommandWindow(cmd)
 	cmd.Env = append(os.Environ(), "PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring")
-	data, err := cmd.Output()
+	var output bytes.Buffer
+	cmd.Stdout = &output
+	stderr, err := cmd.StderrPipe()
 	if err != nil {
+		if logFunc != nil {
+			logFunc(err.Error())
+		}
+		return "", "", fmt.Errorf("%s", T("spotify.search_failed"))
+	}
+	if err = cmd.Start(); err != nil {
+		stderr.Close()
+		if logFunc != nil {
+			logFunc(err.Error())
+		}
+		return "", "", fmt.Errorf("%s", T("spotify.search_failed"))
+	}
+	scanner := bufio.NewScanner(stderr)
+	scanner.Buffer(make([]byte, 64*1024), 2*1024*1024)
+	for scanner.Scan() {
+		line := scanner.Text()
+		debugLog.printf("%s", line)
+		if logFunc != nil {
+			logFunc(line)
+		}
+	}
+	if err := scanner.Err(); err != nil && logFunc != nil {
+		logFunc(err.Error())
+	}
+	if err = cmd.Wait(); err != nil {
+		if logFunc != nil {
+			logFunc(err.Error())
+		}
 		return "", "", fmt.Errorf("%s", T("spotify.search_failed"))
 	}
 	var result struct{ Entries []youtubeCandidate }
-	if json.Unmarshal(data, &result) != nil {
+	if json.Unmarshal(output.Bytes(), &result) != nil {
 		return "", "", fmt.Errorf("%s", T("spotify.search_failed"))
 	}
 	return chooseYouTubeMatch(song, result.Entries)

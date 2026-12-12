@@ -1,13 +1,45 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/mholt/archiver/v3"
 )
+
+// yt-dlp 的 EJS 支持要求 Deno >= 2.3.0；损坏或过旧的运行时会自动重新下载。
+func denoSupported(path string) bool {
+	path, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	command := exec.CommandContext(ctx, path, "--version")
+	hideCommandWindow(command)
+	output, err := command.Output()
+	if err != nil {
+		return false
+	}
+	fields := strings.Fields(string(output))
+	if len(fields) < 2 || fields[0] != "deno" {
+		return false
+	}
+	version := strings.Split(fields[1], ".")
+	if len(version) < 2 {
+		return false
+	}
+	major, e1 := strconv.Atoi(version[0])
+	minor, e2 := strconv.Atoi(version[1])
+	return e1 == nil && e2 == nil && (major > 2 || major == 2 && minor >= 3)
+}
 
 // getToolPath 返回工具的完整路径
 func getToolPath(filename string) string {
@@ -27,12 +59,40 @@ func downloadYtDlpWithProgress(progressFunc func(downloaded, total int64)) error
 	url := platformConfig.YtDlpDownloadURL
 	filename := platformConfig.YtDlpFilename
 	filepath := getToolPath(filename)
-	return downloadFileWithProgress(url, filepath, progressFunc)
+	if err := downloadFileWithProgress(url, filepath, progressFunc); err != nil {
+		return err
+	}
+	if platformConfig.OS != "windows" {
+		return os.Chmod(filepath, 0755)
+	}
+	return nil
 }
 
-// findBunExecutable 在目录中查找 bun 可执行文件
-func findBunExecutable(dir string) (string, error) {
-	var bunExecutable string
+// 工具下载日志只记录开始和结果，实时进度单独传给界面。
+func downloadToolWithLog(name string, download func(func(int64, int64)) error, logFunc func(string), progress func(string, int64, int64)) error {
+	writeLog := func(message string) {
+		if logFunc != nil {
+			logFunc(message)
+		}
+	}
+	writeLog(fmt.Sprintf(T("messages.tool_download_start"), name))
+	callback := func(downloaded, total int64) {
+		if progress != nil {
+			progress(name, downloaded, total)
+		}
+	}
+	callback(0, 0)
+	if err := download(callback); err != nil {
+		writeLog(fmt.Sprintf(T("messages.tool_download_failed"), name, err))
+		return err
+	}
+	writeLog(fmt.Sprintf(T("messages.tool_download_complete"), name))
+	return nil
+}
+
+// findDenoExecutable 在目录中查找 deno 可执行文件
+func findDenoExecutable(dir string) (string, error) {
+	var denoExecutable string
 	var walkErr error
 
 	filepath.Walk(dir, func(path string, info os.FileInfo, err error) error {
@@ -41,18 +101,18 @@ func findBunExecutable(dir string) (string, error) {
 			return err
 		}
 
-		// 检查是否是 bun 可执行文件
+		// 检查是否是 deno 可执行文件
 		if !info.IsDir() {
 			filename := filepath.Base(path)
 			// 根据平台检查文件名
 			if platformConfig.OS == "windows" {
-				if filename == "bun.exe" {
-					bunExecutable = path
+				if filename == "deno.exe" {
+					denoExecutable = path
 					return filepath.SkipAll // 找到后停止遍历
 				}
 			} else {
-				if filename == "bun" {
-					bunExecutable = path
+				if filename == "deno" {
+					denoExecutable = path
 					return filepath.SkipAll // 找到后停止遍历
 				}
 			}
@@ -64,15 +124,15 @@ func findBunExecutable(dir string) (string, error) {
 		return "", walkErr
 	}
 
-	if bunExecutable == "" {
-		return "", fmt.Errorf("在目录 %s 中未找到 bun 可执行文件", dir)
+	if denoExecutable == "" {
+		return "", fmt.Errorf("在目录 %s 中未找到 deno 可执行文件", dir)
 	}
 
-	return bunExecutable, nil
+	return denoExecutable, nil
 }
 
-// moveBunToTarget 将 bun 可执行文件移动到目标位置
-func moveBunToTarget(sourcePath, targetPath string) error {
+// moveDenoToTarget 将 deno 可执行文件移动到目标位置
+func moveDenoToTarget(sourcePath, targetPath string) error {
 	// 如果目标文件已存在，先删除
 	if _, err := os.Stat(targetPath); err == nil {
 		os.Remove(targetPath)
@@ -113,14 +173,14 @@ func moveBunToTarget(sourcePath, targetPath string) error {
 // downloadAndExtractZipWithProgress 下载并解压 ZIP 文件，支持进度回调
 func downloadAndExtractZipWithProgress(url, targetDir string, progressFunc func(downloaded, total int64)) error {
 	// 创建临时目录用于解压
-	tempDir, err := os.MkdirTemp("", "bun-extract-*")
+	tempDir, err := os.MkdirTemp("", "deno-extract-*")
 	if err != nil {
 		return fmt.Errorf("创建临时目录失败: %v", err)
 	}
 	defer os.RemoveAll(tempDir) // 清理临时目录
 
 	// 创建临时文件
-	tempFile, err := os.CreateTemp("", "bun-download-*.zip")
+	tempFile, err := os.CreateTemp("", "deno-download-*.zip")
 	if err != nil {
 		return fmt.Errorf("创建临时文件失败: %v", err)
 	}
@@ -141,24 +201,30 @@ func downloadAndExtractZipWithProgress(url, targetDir string, progressFunc func(
 		return fmt.Errorf("解压失败: %v", err)
 	}
 
-	// 在临时目录中查找 bun 可执行文件
-	bunSourcePath, err := findBunExecutable(tempDir)
+	// 在临时目录中查找 deno 可执行文件
+	denoSourcePath, err := findDenoExecutable(tempDir)
 	if err != nil {
-		return fmt.Errorf("查找 bun 可执行文件失败: %v", err)
+		return fmt.Errorf("查找 deno 可执行文件失败: %v", err)
+	}
+	if err := os.Chmod(denoSourcePath, 0755); err != nil {
+		return err
+	}
+	if !denoSupported(denoSourcePath) {
+		return fmt.Errorf("Deno >= 2.3.0 is required")
 	}
 
 	// 目标路径 - 使用传入的 targetDir 参数
-	bunTargetPath := filepath.Join(targetDir, platformConfig.BunFilename)
+	denoTargetPath := filepath.Join(targetDir, platformConfig.DenoFilename)
 
-	// 移动 bun 可执行文件到目标位置
-	err = moveBunToTarget(bunSourcePath, bunTargetPath)
+	// 移动 deno 可执行文件到目标位置
+	err = moveDenoToTarget(denoSourcePath, denoTargetPath)
 	if err != nil {
-		return fmt.Errorf("移动 bun 文件失败: %v", err)
+		return fmt.Errorf("移动 deno 文件失败: %v", err)
 	}
 
 	// 在非 Windows 系统上添加执行权限
 	if platformConfig.OS != "windows" {
-		err = os.Chmod(bunTargetPath, 0755)
+		err = os.Chmod(denoTargetPath, 0755)
 		if err != nil {
 			return fmt.Errorf("设置执行权限失败: %v", err)
 		}
@@ -167,14 +233,14 @@ func downloadAndExtractZipWithProgress(url, targetDir string, progressFunc func(
 	return nil
 }
 
-// downloadBun 下载 bun
-func downloadBun() error {
-	return downloadBunWithProgress(nil)
+// downloadDeno 下载 deno
+func downloadDeno() error {
+	return downloadDenoWithProgress(nil)
 }
 
-// downloadBunWithProgress 下载 bun 并支持进度回调
-func downloadBunWithProgress(progressFunc func(downloaded, total int64)) error {
-	url := platformConfig.BunDownloadURL
+// downloadDenoWithProgress 下载 deno 并支持进度回调
+func downloadDenoWithProgress(progressFunc func(downloaded, total int64)) error {
+	url := platformConfig.DenoDownloadURL
 	targetDir := platformConfig.ToolsDir
 	if targetDir == "." {
 		// 如果工具目录是当前目录，使用当前目录
@@ -184,15 +250,29 @@ func downloadBunWithProgress(progressFunc func(downloaded, total int64)) error {
 	return downloadAndExtractZipWithProgress(url, targetDir, progressFunc)
 }
 
-// checkAndDownloadTools 检查并下载缺失的工具
-func checkAndDownloadTools(logFunc func(string), progress func(tool string, downloaded, total int64)) bool {
-	toolProgress := func(tool string) func(int64, int64) {
-		return func(downloaded, total int64) {
-			if progress != nil {
-				progress(tool, downloaded, total)
-			}
+// updateDownloadTools 主动更新所有工具，和自动准备共用互斥锁。
+func updateDownloadTools(logFunc func(string), progress func(string, int64, int64)) bool {
+	toolsCheckMutex.Lock()
+	defer toolsCheckMutex.Unlock()
+	ok := true
+	for _, tool := range []struct {
+		name     string
+		download func(func(int64, int64)) error
+	}{
+		{"yt-dlp", downloadYtDlpWithProgress}, {"Deno", downloadDenoWithProgress},
+	} {
+		if err := downloadToolWithLog(tool.name, tool.download, logFunc, progress); err != nil {
+			ok = false
 		}
 	}
+	if err := ensureFFmpeg(true, logFunc, progress); err != nil {
+		ok = false
+	}
+	return ok
+}
+
+// checkAndDownloadTools 检查并下载缺失的工具
+func checkAndDownloadTools(logFunc func(string), progress func(tool string, downloaded, total int64)) bool {
 	// 使用互斥锁保护并发访问
 	toolsCheckMutex.Lock()
 	defer toolsCheckMutex.Unlock()
@@ -203,37 +283,22 @@ func checkAndDownloadTools(logFunc func(string), progress func(tool string, down
 	ytDlpPath := getToolPath(platformConfig.YtDlpFilename)
 
 	if _, err := os.Stat(ytDlpPath); os.IsNotExist(err) {
-		logFunc("yt-dlp 未找到，正在下载...")
-		toolProgress("yt-dlp")(0, 0)
-		if err := downloadYtDlpWithProgress(toolProgress("yt-dlp")); err != nil {
-			logFunc(fmt.Sprintf("下载 yt-dlp 失败: %v", err))
+		if err := downloadToolWithLog("yt-dlp", downloadYtDlpWithProgress, logFunc, progress); err != nil {
 			allToolsExist = false
-		} else {
-			logFunc("yt-dlp 下载完成")
-			// 在非 Windows 系统上添加执行权限
-			if platformConfig.OS != "windows" {
-				os.Chmod(ytDlpPath, 0755)
-			}
 		}
 	}
 
-	// 检查 bun
-	bunPath := getToolPath(platformConfig.BunFilename)
+	// 检查 Deno 及最低支持版本。
+	denoPath := getToolPath(platformConfig.DenoFilename)
 
-	if _, err := os.Stat(bunPath); os.IsNotExist(err) {
-		logFunc("bun 未找到，正在下载...")
-		toolProgress("Bun")(0, 0)
-		if err := downloadBunWithProgress(toolProgress("Bun")); err != nil {
-			logFunc(fmt.Sprintf("下载 bun 失败: %v", err))
+	if !denoSupported(denoPath) {
+		if err := downloadToolWithLog("Deno", downloadDenoWithProgress, logFunc, progress); err != nil {
 			allToolsExist = false
-		} else {
-			logFunc("bun 下载完成")
-			// 在非 Windows 系统上添加执行权限
-			if platformConfig.OS != "windows" {
-				os.Chmod(bunPath, 0755)
-			}
 		}
 	}
 
+	if err := ensureFFmpeg(false, logFunc, progress); err != nil {
+		allToolsExist = false
+	}
 	return allToolsExist
 }

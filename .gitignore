@@ -3,6 +3,12 @@
 *.exe~
 *.test
 /bun-node/
+/deno
+/bun
+/ffmpeg
+/ffprobe
+/.ffmpeg-download-*
+/.ffmpeg-backup-*
 /dist/
 /build/
 

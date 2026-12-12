@@ -9,15 +9,7 @@ import (
 	"sync"
 )
 
-// 每个输入 URL 独立运行 yt-dlp，使当前任务和全局进度有明确边界。
-func runDownloadQueue(path string, options, urls []string, monitor *downloadMonitor) int {
-	tasks := make([]downloadTask, len(urls))
-	for i, url := range urls {
-		tasks[i] = downloadTask{URL: url}
-	}
-	return runDownloadTasks(path, options, tasks, monitor)
-}
-
+// 每个下载项独立运行 yt-dlp，使当前任务和全局进度有明确边界。
 func runDownloadTasks(path string, options []string, tasks []downloadTask, monitor *downloadMonitor) int {
 	failures := 0
 	failedURLs := []string{}
@@ -43,7 +35,7 @@ func runDownloadTasks(path string, options []string, tasks []downloadTask, monit
 		args := append([]string(nil), options...)
 		if task.Song != nil {
 			monitor.setStatus(fmt.Sprintf(T("spotify.searching"), task.Song.Artist+" - "+task.Song.Name))
-			matched, title, err := searchSpotifyTrack(path, options, *task.Song)
+			matched, title, err := searchSpotifyTrack(path, options, *task.Song, monitor.log)
 			if err != nil {
 				monitor.log(err.Error())
 				recordFailure(task.URL)
@@ -55,7 +47,8 @@ func runDownloadTasks(path string, options []string, tasks []downloadTask, monit
 			args = append(args, "--no-playlist", "-o", spotifyOutputTemplate(options, *task.Song))
 		}
 		monitor.setStatus(T("ui.downloading_status"))
-		args = append(args, "--newline", "--progress", "--progress-delta", "0.2", "--progress-template", "download:GYTDLP_PROGRESS:%(progress)j", "--print", "before_dl:GYTDLP_ITEM:%(playlist_index)s:%(n_entries)s:%(webpage_url)s", "--no-simulate", "--", url)
+		// --print 会隐式开启 quiet，必须显式恢复日志；详细日志与控制台开关无关。
+		args = append(args, "--verbose", "--no-quiet", "--no-colors", "--encoding", "utf-8", "--newline", "--progress", "--progress-delta", "0.2", "--progress-template", "download:GYTDLP_PROGRESS:%(progress)j", "--print", "before_dl:GYTDLP_ITEM:%(playlist_index)s:%(n_entries)s:%(webpage_url)s", "--no-simulate", "--", url)
 		cmd := exec.Command(path, args...)
 		hideCommandWindow(cmd)
 		cmd.Env = append(os.Environ(), "PYTHON_KEYRING_BACKEND=keyring.backends.null.Keyring")

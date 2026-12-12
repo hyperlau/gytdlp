@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"image/color"
 	"strings"
 	"sync"
 	"time"
@@ -12,6 +13,22 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
+
+// 日志保持只读，但使用正常前景色，避免禁用控件的浅灰文字导致对比度不足。
+// 仅覆盖日志区域；浅色主题使用深色字，深色主题使用浅色字。
+type readableLogTheme struct{ fyne.Theme }
+
+func (t readableLogTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant) color.Color {
+	if name == theme.ColorNameDisabled {
+		name = theme.ColorNameForeground
+	}
+	// 每次取当前应用主题，确保已打开的日志窗口也跟随手动切换。
+	base := t.Theme
+	if app := fyne.CurrentApp(); app != nil && app.Settings().Theme() != nil {
+		base = app.Settings().Theme()
+	}
+	return base.Color(name, variant)
+}
 
 // 下载协程只写状态，UI 每 200ms 合并刷新一次，隐藏详情时不渲染日志。
 type downloadMonitor struct {
@@ -115,7 +132,7 @@ func newDownloadMonitor(app fyne.App, urls []string) *downloadMonitor {
 	logs := widget.NewMultiLineEntry()
 	logs.Disable()
 	logs.Wrapping = fyne.TextWrapWord
-	logScroll := container.NewScroll(logs)
+	logScroll := container.NewScroll(container.NewThemeOverride(logs, readableLogTheme{Theme: theme.Current()}))
 	details := container.NewBorder(widget.NewLabel(T("ui.log_title")), nil, nil, nil, logScroll)
 	details.Hide()
 	expanded := false

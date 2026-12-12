@@ -2,13 +2,15 @@
 
 ## GitHub release builds
 
-[GitHub Actions](https://github.com/hyperlau/gytdlp/actions/workflows/release.yml) builds on main pushes and manual dispatch. A `vX.Y.Z` tag publishes a [GitHub Release](https://github.com/hyperlau/gytdlp/releases) only after all tests and platform builds pass, including SHA256 checksums.
+[GitHub Actions](https://github.com/hyperlau/gytdlp/actions/workflows/release.yml) builds on main pushes and manual dispatch. A `vX.Y.Z` tag publishes a [GitHub Release](https://github.com/hyperlau/gytdlp/releases) only after all platform builds pass, including SHA256 checksums.
 
 - Windows x86_64: ZIP with the GUI executable.
-- macOS Universal: ZIP with a dual-architecture Intel/Apple Silicon `gytdlp.app`, requiring macOS 13+. Bun is selected for the running architecture.
+- macOS Universal: ZIP with a dual-architecture Intel/Apple Silicon `gytdlp.app`, requiring macOS 13+. Deno is selected for the running architecture.
 - Linux x86_64: tar.gz built on Ubuntu 22.04; a desktop environment and system OpenGL/X11 libraries are required.
 
-The macOS app is ad-hoc signed, without an Apple Developer certificate or notarization, so macOS may require approval in Privacy & Security on first launch. Packages embed translations and icons, exclude local configuration/logs/cookies, and download yt-dlp/Bun on first use. MP3 conversion still requires a separate FFmpeg installation.
+The macOS app is ad-hoc signed, without an Apple Developer certificate or notarization, so macOS may require approval in Privacy & Security on first launch. Packages embed translations and icons, exclude local configuration/logs/cookies, and download yt-dlp/Deno on first use. Missing FFmpeg/ffprobe tools are downloaded automatically for conversion and merging.
+
+FFmpeg/ffprobe are reused from the tools directory, or from PATH when both are available in the same directory. Otherwise they are downloaded in the background; Download/Update Tools updates them too. Static binaries are pinned to [descriptinc/ffmpeg-ffprobe-static b6.1.2-rc.1](https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/tag/b6.1.2-rc.1), supporting Windows x86_64, macOS Intel/Apple Silicon and Linux x86_64.
 
 ## Spotify tracks and public playlists
 
@@ -20,7 +22,7 @@ Public pages require no login but may return only the first 100 tracks. At 100 t
 
 Optional Spotify settings accept a user OAuth Access Token, also configurable via `SPOTIFY_ACCESS_TOKEN`. Tokens stay in memory for the session and are never written to configuration or logs. API pagination requires `playlist-read-private` scope and access to a playlist owned by the authorized user or one they collaborate on; arbitrary public playlists cannot be guaranteed through the current API. Any failed page rejects the whole list. Renew expired tokens yourself, or clear the token to use public pages. See [Spotify API documentation](https://developer.spotify.com/documentation/web-api/reference/get-playlists-items).
 
-Matches cannot guarantee identical audio or release versions. Cover art, lyrics and ID3 tagging are not included. MP3 conversion still requires FFmpeg as in the existing download flow.
+Matches cannot guarantee identical audio or release versions. Cover art, lyrics and ID3 tagging are not included. MP3 conversion uses automatically prepared FFmpeg/ffprobe.
 
 **[简体中文](README.md)** | **English**
 
@@ -30,7 +32,7 @@ A yt-dlp GUI frontend application based on Go and Fyne for downloading YouTube v
 
 - **Multi-language Support**: Supports Simplified Chinese and English, automatically selects based on system language on first run
 - **Clean Graphical User Interface**: Based on Fyne framework, supports Windows, macOS, Linux
-- **Smart Tool Management**: Automatically detects and downloads yt-dlp and bun (JavaScript runtime)
+- **Smart Tool Management**: Automatically detects and downloads yt-dlp, Deno (JavaScript runtime), FFmpeg and ffprobe
 - **Cookie Import Support**:
   - Automatic import from browsers (Chrome, Edge, Firefox, Brave, etc.)
   - Manual import of cookie files
@@ -60,10 +62,11 @@ A yt-dlp GUI frontend application based on Go and Fyne for downloading YouTube v
   - Windows: yt-dlp.exe
   - macOS: yt-dlp_macos
   - Linux: yt-dlp_linux
-- **bun**: JavaScript runtime (improves YouTube video extraction)
-  - Windows: bun.exe (automatically extracted from ZIP file)
-  - macOS: bun (automatically extracted from ZIP file)
-  - Linux: bun (automatically extracted from ZIP file)
+- **deno**: JavaScript runtime (improves YouTube video extraction)
+  - Uses yt-dlp's recommended Deno 2.3.0 or newer. Missing, broken or outdated installations are downloaded again; `--js-runtimes deno:absolute-path` explicitly selects the managed runtime. See the [official EJS guide](https://github.com/yt-dlp/yt-dlp/wiki/EJS).
+  - Windows: deno.exe (automatically extracted from ZIP file)
+  - macOS: deno (automatically extracted from ZIP file)
+  - Linux: deno (automatically extracted from ZIP file)
 
 ### Compilation Requirements (for building from source only)
 - Go 1.25 or higher
@@ -78,7 +81,7 @@ Paste one complete video or playlist URL per line. Blank lines are ignored and U
 2. Extract to any directory
 3. Run `gytdlp.exe` (Windows) or `./gytdlp` (macOS/Linux)
 
-English and Chinese translations are embedded in the executable. No external `i18n` folder is needed to run the app. You can distribute just the main executable; yt-dlp and Bun are still checked and downloaded automatically when needed.
+English and Chinese translations are embedded in the executable. No external `i18n` folder is needed to run the app. You can distribute just the main executable; yt-dlp, Deno, FFmpeg and ffprobe are checked and downloaded automatically when needed.
 
 ### Method 2: Building from Source
 ```bash
@@ -101,7 +104,7 @@ Double-click the `run.bat` file in the project directory, the program will autom
 ## Usage
 
 ### First Run
-1. After starting the program, it will automatically check for required tools (yt-dlp and bun)
+1. After starting the program, it will automatically check for required tools (yt-dlp and deno)
 2. If tools are missing, the program will prompt and automatically download the latest versions
 3. After download completes, you can use the program normally
 
@@ -176,7 +179,7 @@ gytdlp/
 ```
 
 ### Tool File Locations
-- **Windows/Linux**: Tool files (yt-dlp, bun) located in program directory
+- **Windows/Linux**: Tool files (yt-dlp, deno) located in program directory
 - **macOS**: Tool files located in `~/Library/Application Support/gytdlp/` directory
 
 ### Configuration File Locations
@@ -194,7 +197,7 @@ Configuration file stores the following settings:
 - **Go 1.25+**: Backend programming language
 - **Fyne v2.7.3**: Cross-platform GUI framework
 - **yt-dlp**: Video download engine (via command line invocation)
-- **bun**: JavaScript runtime (improves YouTube video extraction)
+- **deno**: JavaScript runtime (improves YouTube video extraction)
 - **archiver/v3**: ZIP file extraction support
 
 ## Frequently Asked Questions
@@ -208,7 +211,7 @@ Configuration file stores the following settings:
 - Check if network connection is normal
 - Ensure YouTube URL is correct and video is accessible
 - Some videos may require login or age verification, try using cookie import function
-- Ensure bun tool exists to support complete JavaScript extraction functionality
+- Ensure deno tool exists to support complete JavaScript extraction functionality
 
 ### 3. Cookie Import Issues
 - **Auto Import Fails**: Ensure browser is installed and not running
@@ -220,7 +223,7 @@ Configuration file stores the following settings:
 - **ZIP Extraction Fails**: Ensure sufficient disk space and file permissions
 - **macOS Tool Path**: Program automatically creates `~/Library/Application Support/gytdlp/` directory
 - **Manual Tool Download**: Can click "Download/Update Tools" button on interface
-- **Tool Version Updates**: Program downloads latest versions of yt-dlp and bun
+- **Tool Version Updates**: Program downloads latest versions of yt-dlp and deno
 
 ### 5. Interface Display Abnormalities
 - Ensure system supports Fyne GUI
@@ -381,7 +384,7 @@ This tool is for personal learning and research purposes only. Please comply wit
 
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp): Powerful video download tool
 - [Fyne](https://fyne.io/): Excellent Go language GUI framework
-- [bun](https://bun.sh/): Fast JavaScript runtime
+- [Deno](https://deno.com/): JavaScript runtime
 - [archiver](https://github.com/mholt/archiver): Go language compression/decompression library
 
 ---

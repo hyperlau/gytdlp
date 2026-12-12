@@ -28,7 +28,9 @@ func openDebugConsole() (io.WriteCloser, error) {
 		}
 		ownedConsole = true
 	}
-	out, err := os.OpenFile("CONOUT$", os.O_WRONLY, 0)
+	// Go 需要读取权限才能通过 GetConsoleMode 识别控制台并使用 Unicode 输出。
+	// 只写句柄会让 UTF-8 日志被按终端当前代码页解码，导致中文乱码。
+	out, err := os.OpenFile("CONOUT$", os.O_RDWR, 0)
 	if err != nil {
 		closeDebugConsole()
 		return nil, err

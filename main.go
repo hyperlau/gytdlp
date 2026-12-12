@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -25,12 +26,16 @@ type PlatformConfig struct {
 	OS string
 
 	// 工具文件名
-	YtDlpFilename string
-	BunFilename   string
+	YtDlpFilename   string
+	DenoFilename    string
+	FFmpegFilename  string
+	FFprobeFilename string
 
 	// 下载 URL
-	YtDlpDownloadURL string
-	BunDownloadURL   string
+	YtDlpDownloadURL   string
+	DenoDownloadURL    string
+	FFmpegDownloadURL  string
+	FFprobeDownloadURL string
 
 	// 系统命令
 	FileManagerCmd  string
@@ -69,9 +74,9 @@ func initPlatformConfig() {
 	switch runtime.GOOS {
 	case "windows":
 		platformConfig.YtDlpFilename = "yt-dlp.exe"
-		platformConfig.BunFilename = "bun.exe"
+		platformConfig.DenoFilename = "deno.exe"
 		platformConfig.YtDlpDownloadURL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
-		platformConfig.BunDownloadURL = "https://github.com/oven-sh/bun/releases/latest/download/bun-windows-x64.zip"
+		platformConfig.DenoDownloadURL = "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip"
 		platformConfig.FileManagerCmd = "explorer"
 		platformConfig.FileManagerArgs = []string{}
 		// Windows: 工具下载到程序所在目录
@@ -82,12 +87,12 @@ func initPlatformConfig() {
 
 	case "darwin": // macOS
 		platformConfig.YtDlpFilename = "yt-dlp_macos"
-		platformConfig.BunFilename = "bun"
+		platformConfig.DenoFilename = "deno"
 		platformConfig.YtDlpDownloadURL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos"
-		platformConfig.BunDownloadURL = "https://github.com/oven-sh/bun/releases/latest/download/bun-darwin-x64.zip"
-		// 通用 macOS 程序按实际运行架构下载 Bun，Apple Silicon 不依赖 Rosetta。
+		platformConfig.DenoDownloadURL = "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-apple-darwin.zip"
+		// 通用 macOS 程序按实际运行架构下载 Deno，Apple Silicon 不依赖 Rosetta。
 		if runtime.GOARCH == "arm64" {
-			platformConfig.BunDownloadURL = "https://github.com/oven-sh/bun/releases/latest/download/bun-darwin-aarch64.zip"
+			platformConfig.DenoDownloadURL = "https://github.com/denoland/deno/releases/latest/download/deno-aarch64-apple-darwin.zip"
 		}
 		platformConfig.FileManagerCmd = "open"
 		platformConfig.FileManagerArgs = []string{}
@@ -97,14 +102,20 @@ func initPlatformConfig() {
 
 	default: // Linux and others
 		platformConfig.YtDlpFilename = "yt-dlp_linux"
-		platformConfig.BunFilename = "bun"
+		platformConfig.DenoFilename = "deno"
 		platformConfig.YtDlpDownloadURL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux"
-		platformConfig.BunDownloadURL = "https://github.com/oven-sh/bun/releases/latest/download/bun-linux-x64.zip"
+		platformConfig.DenoDownloadURL = "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip"
 		platformConfig.FileManagerCmd = "xdg-open"
 		platformConfig.FileManagerArgs = []string{}
 		// Linux: 工具下载到程序所在目录
 		platformConfig.ToolsDir = "."
 	}
+
+	platformConfig.FFmpegFilename, platformConfig.FFprobeFilename = "ffmpeg", "ffprobe"
+	if runtime.GOOS == "windows" {
+		platformConfig.FFmpegFilename, platformConfig.FFprobeFilename = "ffmpeg.exe", "ffprobe.exe"
+	}
+	platformConfig.FFmpegDownloadURL, platformConfig.FFprobeDownloadURL, _ = ffmpegDownloadURLs(runtime.GOOS, runtime.GOARCH)
 
 	// 创建工具目录（如果不存在）
 	if platformConfig.ToolsDir != "." {
@@ -171,6 +182,8 @@ func main() {
 
 	// 创建应用程序
 	myApp := app.New()
+	config.ThemeMode = normalizeThemeMode(config.ThemeMode)
+	applyAppearance(myApp, config.ThemeMode)
 	myApp.SetIcon(appIcon)
 	window := myApp.NewWindow(T("app.title"))
 	window.SetIcon(appIcon)
@@ -331,6 +344,11 @@ func main() {
 	bottomHint.TextStyle = fyne.TextStyle{Italic: true}
 	// 中英文提示长度不同，允许换行，避免英文文本撑大窗口的最小宽度。
 	bottomHint.Wrapping = fyne.TextWrapWord
+	themeButton := widget.NewButtonWithIcon("", theme.ColorPaletteIcon(), nil)
+	refreshThemeButton := func() {
+		themeButton.SetText(T("ui.theme_" + config.ThemeMode))
+	}
+	refreshThemeButton()
 
 	// 更新底部提示的函数
 	updateBottomHint := func(msg string) {
@@ -439,6 +457,7 @@ func main() {
 		// 更新窗口标题
 		window.SetTitle(T("app.title"))
 		debugConsoleCheck.SetText(T("ui.debug_console"))
+		refreshThemeButton()
 
 		// 更新按钮文本
 		downloadBtn.SetText(T("ui.download"))
@@ -592,6 +611,21 @@ func main() {
 		debugLog.printf("Debug console enabled")
 	}
 
+	// 按钮按“跟随系统 → 明亮 → 黑暗”循环切换，并保存供下次启动使用。
+	themeButton.OnTapped = func() {
+		switch config.ThemeMode {
+		case "system":
+			config.ThemeMode = "light"
+		case "light":
+			config.ThemeMode = "dark"
+		default:
+			config.ThemeMode = "system"
+		}
+		applyAppearance(myApp, config.ThemeMode)
+		refreshThemeButton()
+		saveConfig()
+	}
+
 	// 语言切换回调函数
 	languageSelect.OnChanged = func(selected string) {
 		var langCode string
@@ -689,100 +723,39 @@ func main() {
 		delayedSaveConfig()
 	}
 
-	// 下载工具函数
+	// 手动更新与自动准备共用同一套下载器，FFmpeg 下载也在后台执行。
 	downloadTools := func() {
-		// 检查是否可以开始工具下载（使用全局状态管理）
 		if !canStartDownload("tools") {
-			appendLog(T("errors.download_in_progress"))
 			return
 		}
-
-		appendLog(T("messages.downloading_tools"))
 		downloadToolsBtn.Disable()
 		downloadBtn.Disable()
-
-		// 在 goroutine 中下载工具，避免阻塞 UI
+		languageSelect.Disable()
+		progressFormat, bytesFormat := T("messages.download_progress"), T("messages.download_bytes")
 		go func() {
-			// 确保下载完成后重置工具下载状态
-			defer func() {
-				endDownload("tools")
-			}()
-			// 下载 yt-dlp 并显示进度
-			updateBottomHint("正在下载 yt-dlp...")
-			var ytDlpStartTime time.Time
-			progressFunc := func(downloaded, total int64) {
+			var lastUpdate time.Time
+			progress := func(tool string, downloaded, total int64) {
+				if downloaded != 0 && downloaded != total && time.Since(lastUpdate) < 200*time.Millisecond {
+					return
+				}
+				lastUpdate = time.Now()
+				message := fmt.Sprintf(bytesFormat, tool, downloaded)
 				if total > 0 {
-					percent := float64(downloaded) / float64(total) * 100
-					speed := ""
-					if !ytDlpStartTime.IsZero() {
-						elapsed := time.Since(ytDlpStartTime)
-						if elapsed.Seconds() > 0 {
-							speedKB := float64(downloaded) / 1024 / elapsed.Seconds()
-							speed = fmt.Sprintf(" (%.1f KB/s)", speedKB)
-						}
-					}
-					updateBottomHint(fmt.Sprintf("正在下载 yt-dlp... %.1f%%%s", percent, speed))
-				} else {
-					updateBottomHint(fmt.Sprintf("正在下载 yt-dlp... %d bytes", downloaded))
+					message = fmt.Sprintf(progressFormat, tool, float64(downloaded)*100/float64(total), "")
 				}
+				updateBottomHint(message)
 			}
-
-			ytDlpStartTime = time.Now()
-			if err := downloadYtDlpWithProgress(progressFunc); err != nil {
-				appendLog(fmt.Sprintf("下载 yt-dlp 失败: %v", err))
-				updateBottomHint(fmt.Sprintf("下载 yt-dlp 失败: %v", err))
-			} else {
-				elapsed := time.Since(ytDlpStartTime)
-				appendLog("yt-dlp 下载完成")
-				updateBottomHint(fmt.Sprintf("yt-dlp 下载完成 (用时: %v)", elapsed.Round(time.Millisecond)))
-				// 在非 Windows 系统上添加执行权限
-				if platformConfig.OS != "windows" {
-					os.Chmod(getToolPath(platformConfig.YtDlpFilename), 0755)
-				}
-			}
-
-			// 下载 bun
-			updateBottomHint("正在下载 bun...")
-			var bunStartTime time.Time
-			progressFunc = func(downloaded, total int64) {
-				if total > 0 {
-					percent := float64(downloaded) / float64(total) * 100
-					speed := ""
-					if !bunStartTime.IsZero() {
-						elapsed := time.Since(bunStartTime)
-						if elapsed.Seconds() > 0 {
-							speedKB := float64(downloaded) / 1024 / elapsed.Seconds()
-							speed = fmt.Sprintf(" (%.1f KB/s)", speedKB)
-						}
-					}
-					updateBottomHint(fmt.Sprintf("正在下载 bun... %.1f%%%s", percent, speed))
-				} else {
-					updateBottomHint(fmt.Sprintf("正在下载 bun... %d bytes", downloaded))
-				}
-			}
-
-			bunStartTime = time.Now()
-			// 使用支持进度的版本下载 bun
-			if err := downloadBunWithProgress(progressFunc); err != nil {
-				appendLog(fmt.Sprintf("下载 bun 失败: %v", err))
-				updateBottomHint(fmt.Sprintf("下载 bun 失败: %v", err))
-			} else {
-				elapsed := time.Since(bunStartTime)
-				appendLog("bun 下载完成")
-				updateBottomHint(fmt.Sprintf("bun 下载完成 (用时: %v)", elapsed.Round(time.Millisecond)))
-				// 在非 Windows 系统上添加执行权限
-				if platformConfig.OS != "windows" {
-					os.Chmod(getToolPath(platformConfig.BunFilename), 0755)
-				}
-			}
-
-			// 在主线程更新 UI
+			ok := updateDownloadTools(appendLog, progress)
 			fyne.Do(func() {
+				endDownload("tools")
 				downloadToolsBtn.Enable()
 				downloadBtn.Enable()
-				appendLog("工具下载/更新完成")
-				// 恢复底部提示为默认提示
-				updateBottomHint("提示: 工具在下载时自动检查 | 支持播放列表下载 | 格式: MP4/MKV/音频 | 支持 Cookie 导入(自动/手动) | 点击'下载/更新工具'按钮手动更新")
+				languageSelect.Enable()
+				message := T("messages.tools_download_complete")
+				if !ok {
+					message = T("messages.tools_update_failed")
+				}
+				bottomHint.SetText(message)
 			})
 		}()
 	}
@@ -796,16 +769,19 @@ func main() {
 		monitor.setStatus(T("ui.downloading_status"))
 		go func() {
 			args := []string{}
+			if directory := ffmpegLocation(); directory != "" {
+				args = append(args, "--ffmpeg-location", directory)
+			}
 
-			// 添加 JavaScript 运行时支持（使用当前目录下的 bun.exe）
-			bunPath := getToolPath(platformConfig.BunFilename)
-			if _, err := os.Stat(bunPath); err == nil {
-				// bun.exe 存在，添加 js-runtimes 参数
-				absBunPath, _ := filepath.Abs(bunPath)
-				args = append(args, "--js-runtimes", "bun:"+absBunPath)
-				appendLog("使用 bun.exe 作为 JavaScript 运行时")
+			// 添加 JavaScript 运行时支持（使用当前目录下的 deno.exe）
+			denoPath := getToolPath(platformConfig.DenoFilename)
+			if _, err := os.Stat(denoPath); err == nil {
+				// deno.exe 存在，添加 js-runtimes 参数
+				absDenoPath, _ := filepath.Abs(denoPath)
+				args = append(args, "--no-js-runtimes", "--js-runtimes", "deno:"+absDenoPath)
+				appendLog("使用 deno.exe 作为 JavaScript 运行时")
 			} else {
-				appendLog("警告: bun.exe 未找到，JavaScript 功能可能受限")
+				appendLog("警告: deno.exe 未找到，JavaScript 功能可能受限")
 			}
 
 			// 根据用户选择的 Cookie 导入方式添加对应参数
@@ -867,9 +843,6 @@ func main() {
 			// 添加输出路径参数
 			outputTemplate := filepath.Join(downloadPath, "%(title)s.%(ext)s")
 			args = append(args, "-o", outputTemplate)
-			if debugLog.enabled() {
-				args = append(args, "--verbose")
-			}
 
 			args = append(args, "--no-abort-on-error")
 			confirmLimited := func(count int) bool {
@@ -1074,7 +1047,7 @@ func main() {
 	helpArea := container.NewBorder(
 		helpTitleLabel,
 		nil, nil, nil,
-		helpText, // 使用MultiLineEntry，已设置10行高度
+		container.NewThemeOverride(helpText, readableLogTheme{Theme: theme.DefaultTheme()}),
 	)
 
 	rightPanel := helpArea
@@ -1087,17 +1060,22 @@ func main() {
 	// 强制设置分割位置为0.5（各占50%）
 	mainSplit.SetOffset(0.5)
 
+	// 用独立滚动视口隔离长提示的最小高度，防止换行把固定窗口撑高。
+	hintViewport := container.NewVScroll(bottomHint)
+	hintViewport.SetMinSize(fyne.NewSize(0, 48))
+	themeButtonSlot := container.New(themeButtonLayout{}, themeButton)
+	footer := container.NewBorder(nil, nil, nil, themeButtonSlot, hintViewport)
 	content := container.NewBorder(
-		nil,        // 顶部
-		bottomHint, // 底部（小提示）
-		nil,        // 左边
-		nil,        // 右边
-		mainSplit,  // 中间（左右分割面板）
+		nil,                            // 顶部
+		footer,                         // 底部固定提示和右下角主题切换按钮
+		nil,                            // 左边
+		nil,                            // 右边
+		container.NewScroll(mainSplit), // 主内容可滚动，底部切换按钮保持可见
 	)
 
 	// 滚动容器隔离内容的最小尺寸：切换语言或增大字体时，内容可滚动，
 	// 不会通过 Fyne 的最小尺寸计算强制扩大固定窗口。
-	window.SetContent(container.NewScroll(content))
+	window.SetContent(content)
 	window.Resize(fyne.NewSize(1000, 700))
 	window.SetFixedSize(true)
 

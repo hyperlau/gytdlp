@@ -8,7 +8,7 @@
 
 - **多语言支持**：支持简体中文和英文，首次运行时自动根据系统语言选择
 - **简洁的图形用户界面**：基于 Fyne 框架，支持 Windows、macOS、Linux
-- **智能工具管理**：自动检测并下载 yt-dlp 和 bun（JavaScript 运行时）
+- **智能工具管理**：自动检测并下载 yt-dlp、Deno（JavaScript 运行时）、FFmpeg 和 ffprobe
 - **Cookie 导入支持**：
   - 自动从浏览器导入（Chrome、Edge、Firefox、Brave 等）
   - 手动导入 Cookie 文件
@@ -31,27 +31,29 @@
 
 ### GitHub 发行包与自动构建
 
-[GitHub Actions](https://github.com/hyperlau/gytdlp/actions/workflows/release.yml) 在推送 main 或手动运行时构建并上传三种发行包；推送 `vX.Y.Z` 标签时，全部测试和构建通过后自动发布到 [Releases](https://github.com/hyperlau/gytdlp/releases)，并提供 SHA256 校验文件。
+[GitHub Actions](https://github.com/hyperlau/gytdlp/actions/workflows/release.yml) 在推送 main 或手动运行时构建并上传三种发行包；推送 `vX.Y.Z` 标签时，全部平台构建通过后自动发布到 [Releases](https://github.com/hyperlau/gytdlp/releases)，并提供 SHA256 校验文件。
 
 - Windows x86_64：ZIP，包含 GUI exe。
-- macOS Universal：ZIP，包含 Intel x86_64 与 Apple Silicon arm64 双架构 `gytdlp.app`，最低 macOS 13；Bun 按运行架构自动下载。
+- macOS Universal：ZIP，包含 Intel x86_64 与 Apple Silicon arm64 双架构 `gytdlp.app`，最低 macOS 13；Deno 按运行架构自动下载。
 - Linux x86_64：tar.gz，基于 Ubuntu 22.04 构建；运行需要桌面环境以及系统 OpenGL/X11 库。
 
-macOS 包使用 ad-hoc 签名，未使用 Apple Developer 证书或 Apple 公证，首次启动可能需要在系统“隐私与安全性”中允许打开。发行包包含语言和图标资源，不打包本地配置、日志或 Cookie；yt-dlp/Bun 首次使用时下载，MP3 转换仍需另行安装 FFmpeg。
+macOS 包使用 ad-hoc 签名，未使用 Apple Developer 证书或 Apple 公证，首次启动可能需要在系统“隐私与安全性”中允许打开。发行包包含语言和图标资源，不打包本地配置、日志或 Cookie；yt-dlp/Deno 首次使用时下载，缺少 FFmpeg/ffprobe 时也会自动补齐，无需手动安装。
 
 ### 基本要求
 1. **操作系统**：Windows 7/10/11、macOS 10.13+、Linux（支持 GUI）
 2. **运行环境**：无需安装 Go，直接使用预编译的可执行文件
 
 ### 工具依赖（程序会自动下载）
+- **FFmpeg / ffprobe**：用于 MP3 转换、音视频合并及媒体探测。优先复用工具目录或系统 PATH 中同目录的完整工具对，缺失时后台下载；手动“下载/更新工具”也会更新两者。支持 Windows x86_64、macOS Intel/Apple Silicon 和 Linux x86_64。静态二进制固定使用 [descriptinc/ffmpeg-ffprobe-static b6.1.2-rc.1](https://github.com/descriptinc/ffmpeg-ffprobe-static/releases/tag/b6.1.2-rc.1)。
 - **yt-dlp**：视频下载引擎
   - Windows: yt-dlp.exe
   - macOS: yt-dlp_macos
   - Linux: yt-dlp_linux
-- **bun**：JavaScript 运行时（改善 YouTube 视频提取）
-  - Windows: bun.exe（从 ZIP 文件自动解压）
-  - macOS: bun（从 ZIP 文件自动解压）
-  - Linux: bun（从 ZIP 文件自动解压）
+- **deno**：JavaScript 运行时（改善 YouTube 视频提取）
+  - 使用 yt-dlp 推荐的 Deno 2.3.0 或以上版本；旧版或损坏的 Deno 会自动重新下载，并通过 `--js-runtimes deno:绝对路径` 显式指定。参考 [yt-dlp EJS 官方说明](https://github.com/yt-dlp/yt-dlp/wiki/EJS)。
+  - Windows: deno.exe（从 ZIP 文件自动解压）
+  - macOS: deno（从 ZIP 文件自动解压）
+  - Linux: deno（从 ZIP 文件自动解压）
 
 ### 编译要求（仅用于从源代码构建）
 - Go 1.25 或更高版本
@@ -69,7 +71,7 @@ macOS 包使用 ad-hoc 签名，未使用 Apple Developer 证书或 Apple 公证
 
 “Spotify 设置”可选填写用户 OAuth Access Token（也可使用环境变量 `SPOTIFY_ACCESS_TOKEN`），令牌仅在当前会话保存，不写入配置或日志。通过 API 读取列表需要 `playlist-read-private` 权限；Spotify 当前接口只允许读取授权用户拥有或参与协作的列表，因此令牌不能保证读取任意公开列表。API 模式会跟随分页获取全部条目，任一页失败会放弃该列表，不静默下载部分内容。令牌过期后需更新，清空即可恢复公开页面模式。参见 [Spotify 官方列表 API 文档](https://developer.spotify.com/documentation/web-api/reference/get-playlists-items)。
 
-匹配基于搜索元数据，无法保证与 Spotify 音源或具体发行版本完全相同；本功能未包含封面、歌词和 ID3 标签写入。选择 MP3 仍需现有 yt-dlp 转换流程依赖的 FFmpeg。
+匹配基于搜索元数据，无法保证与 Spotify 音源或具体发行版本完全相同；本功能未包含封面、歌词和 ID3 标签写入。MP3 转换使用程序自动准备的 FFmpeg/ffprobe。
 
 链接输入框支持多行，每行一个完整的视频或播放列表链接。空行自动跳过，链接按顺序下载；部分下载失败时仍会尝试后续链接。包含播放列表时，弹窗选择适用于本批次所有播放列表链接。
 
@@ -78,7 +80,7 @@ macOS 包使用 ad-hoc 签名，未使用 Apple Developer 证书或 Apple 公证
 2. 解压到任意目录
 3. 运行 `gytdlp.exe`（Windows）或 `./gytdlp`（macOS/Linux）
 
-中英文语言资源已嵌入可执行文件，运行时无需携带 `i18n` 文件夹。只需分发主程序即可启动；下载时所需的 yt-dlp 和 Bun 仍由程序自动检查和下载。
+中英文语言资源已嵌入可执行文件，运行时无需携带 `i18n` 文件夹。只需分发主程序即可启动；下载时所需的 yt-dlp、Deno、FFmpeg 和 ffprobe 由程序自动检查和下载。
 
 ### 方法二：从源代码构建
 ```bash
@@ -101,7 +103,7 @@ go build -o gytdlp      # macOS/Linux
 ## 使用方法
 
 ### 首次运行
-1. 启动程序后，程序会自动检查所需的工具（yt-dlp 和 bun）
+1. 启动程序后，程序会自动检查所需的工具（yt-dlp 和 deno）
 2. 如果工具缺失，程序会提示并自动下载最新版本
 3. 下载完成后即可正常使用
 
@@ -175,7 +177,7 @@ gytdlp/
 ```
 
 ### 工具文件位置
-- **Windows/Linux**：工具文件（yt-dlp、bun）位于程序所在目录
+- **Windows/Linux**：工具文件（yt-dlp、deno）位于程序所在目录
 - **macOS**：工具文件位于 `~/Library/Application Support/gytdlp/` 目录
 
 ### 配置文件位置
@@ -193,7 +195,7 @@ gytdlp/
 - **Go 1.25+**：后端编程语言
 - **Fyne v2.7.3**：跨平台 GUI 框架
 - **yt-dlp**：视频下载引擎（通过命令行调用）
-- **bun**：JavaScript 运行时（改善 YouTube 视频提取）
+- **deno**：JavaScript 运行时（改善 YouTube 视频提取）
 - **archiver/v3**：ZIP 文件解压支持
 
 ## 常见问题
@@ -207,7 +209,7 @@ gytdlp/
 - 检查网络连接是否正常
 - 确保 YouTube 链接正确且视频可访问
 - 某些视频可能需要登录或年龄验证，尝试使用 Cookie 导入功能
-- 确保 bun 工具存在以支持完整的 JavaScript 提取功能
+- 确保 deno 工具存在以支持完整的 JavaScript 提取功能
 
 ### 3. Cookie 导入问题
 - **自动导入失败**：确保浏览器已安装且未在运行状态
@@ -219,7 +221,7 @@ gytdlp/
 - **ZIP 解压失败**：确保有足够的磁盘空间和文件权限
 - **macOS 工具路径**：程序会自动创建 `~/Library/Application Support/gytdlp/` 目录
 - **手动下载工具**：可以点击界面上的"下载/更新工具"按钮
-- **工具版本更新**：程序会下载最新版本的 yt-dlp 和 bun
+- **工具版本更新**：程序会下载最新版本的 yt-dlp 和 deno
 
 ### 5. 界面显示异常
 - 确保系统支持 Fyne GUI
@@ -380,7 +382,7 @@ GPLv3 确保软件及其衍生作品始终保持自由和开源，保护用户�
 
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp)：强大的视频下载工具
 - [Fyne](https://fyne.io/)：优秀的 Go 语言 GUI 框架
-- [bun](https://bun.sh/)：快速的 JavaScript 运行时
+- [Deno](https://deno.com/)：JavaScript 运行时
 - [archiver](https://github.com/mholt/archiver)：Go 语言压缩/解压库
 
 ---
