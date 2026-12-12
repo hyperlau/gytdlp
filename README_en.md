@@ -20,7 +20,7 @@ The macOS app is ad-hoc signed and has no Apple notarization. macOS may ask for 
 
 1. Paste one complete URL per line. You can mix YouTube and Spotify links. Blank lines are skipped.
 2. Choose a folder and format. Use automatic quality selection, choose MP4 or MKV, or select audio only to convert to MP3.
-3. For public videos, you can disable cookies. If sign-in is needed, import cookies from a browser or select a Netscape-format cookie file.
+3. For public videos, try downloading without cookies first. In Windows Sandbox tests so far, no downloads have failed because cookies were missing. If a video requires sign-in, import cookies from a browser or select a Netscape-format cookie file.
 4. Start the download. For YouTube playlists, choose the full playlist or a single video for the batch. Spotify playlists expand automatically.
 
 ### Progress and logs
