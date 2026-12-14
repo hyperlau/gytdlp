@@ -24,7 +24,7 @@ func DefaultConfig() Config {
 	return Config{
 		DownloadPath:   "", // 将在初始化时设置为默认下载路径
 		DownloadOption: "自动选择最佳格式",
-		CookieOption:   "自动从浏览器导入",
+		CookieOption:   "不使用 Cookie",
 		CookieFilePath: "",
 		Language:       "", // 将在初始化时根据系统语言设置
 		ThemeMode:      "system",

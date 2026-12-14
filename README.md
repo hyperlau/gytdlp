@@ -74,6 +74,7 @@ go mod download
 
 ## 版本记录
 
+- [v1.1.1](https://github.com/hyperlau/gytdlp/releases/tag/v1.1.1) 默认不使用 Cookie，保留已有的有效设置。
 - [v1.1.0](https://github.com/hyperlau/gytdlp/releases/tag/v1.1.0) 增加 FFmpeg 和 ffprobe 自动安装、主题切换，迁移到 Deno，改进下载日志和 Windows 中文输出。
 - [v1.0.0](https://github.com/hyperlau/gytdlp/releases/tag/v1.0.0) 首次在 GitHub 发布 Windows、macOS 和 Linux 发行包。
 

@@ -261,7 +261,7 @@ func main() {
 		T("ui.cookie_options.manual"),
 	}
 	cookieSelect := widget.NewSelect(cookieOptions, nil)
-	cookieSelect.SetSelected(T("ui.cookie_options.auto"))
+	cookieSelect.SetSelected(T("ui.cookie_options.none"))
 
 	// Cookie 文件路径输入框（手动导入时显示）
 	cookieFileEntry := widget.NewEntry()
@@ -418,7 +418,7 @@ func main() {
 			}
 		} else {
 			appendLog(fmt.Sprintf("配置中的 Cookie 选项无效: %s，使用默认选项", config.CookieOption))
-			config.CookieOption = T("ui.cookie_options.auto")
+			config.CookieOption = T("ui.cookie_options.none")
 			cookieSelect.SetSelected(config.CookieOption)
 			// 只有在 OnChanged 已经被设置时才调用
 			if cookieSelect.OnChanged != nil {

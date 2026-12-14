@@ -74,6 +74,7 @@ go mod download
 
 ## Release history
 
+- [v1.1.1](https://github.com/hyperlau/gytdlp/releases/tag/v1.1.1) disables cookies by default and preserves valid saved settings.
 - [v1.1.0](https://github.com/hyperlau/gytdlp/releases/tag/v1.1.0) adds automatic FFmpeg and ffprobe setup, theme switching, Deno support, improved logs and a fix for Chinese console output on Windows.
 - [v1.0.0](https://github.com/hyperlau/gytdlp/releases/tag/v1.0.0) was the first GitHub release for Windows, macOS and Linux.
 
